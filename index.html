@@ -344,10 +344,36 @@ function specialMob(m){
  face(0,9);oval(0,6,3,3,ink)
  })
 }
+function drawLeader(m){
+ const y=m.y+sin(clock*5)*4
+ if(m.queen){
+  at(m.x,y,1,()=>{
+   for(const side of [-1,1]){
+    oval(40*side,-16,16,30,'#f4ffffdf',ink,3,side*(.73+.24*sin(clock*19)))
+    oval(38*side,4,13,19,'#c7f5ffdf',ink,3,side*1.25)
+   }
+   oval(0,1,41,37,'#ffc959',ink,4)
+   path('M-37 13 Q0 31 37 13 M-29 25 Q0 38 29 25',null,'#915531',6)
+   oval(-19,-19,9,4,'#fff4c4',null,0,-.5)
+   face(-4,15)
+   path('M-6 4 Q0 13 6 4',null,ink,3)
+   path('M-18 -30 L-23 -50 L-10 -43 L0 -58 L11 -43 L23 -50 L18 -30Z','#ffdb68',ink,3)
+   heart(0,-39,.49)
+  })
+ }else{
+  blob(m.x,y,m.r/19,3)
+  if(m.enraged){
+   at(m.x,y,1,()=>{
+    path('M-33 -14 L-14 -7 M33 -14 L14 -7',null,ink,6)
+    path('M34 -45 L38 -36 L47 -39 M51 -33 L43 -29 L47 -20',null,'#ea4658',5)
+   })
+  }
+ }
+}
 function warning(m){
  if(!m.aims)return
  for(let a of m.aims)at(m.x,m.y,1,()=>{
- c.setLineDash([9,9]);path('M0 0 H550',null,'#9c4a9d88',3)
+ c.setLineDash([9,9]);path(m.type===3?'M45 0 H980':'M20 0 H900',null,m.enraged?'#b62e688a':'#85479c89',2.5)
  },a)
  oval(m.x,m.y,m.r+8+sin(clock*18)*3,m.r+8+sin(clock*18)*3,null,'#b45bb7',3)
 }
@@ -391,15 +417,36 @@ function newEnemy(m){
  })
 }
 function telegraph(m){
+ if(m.type===3&&m.dash>0)at(m.x,m.y,1,()=>{
+  for(let i=-1;i<=1;i++)box(-m.r-46,i*25-3,56,6,3,'#ffefd8bb','#ed6860',2)
+ },m.angle)
  if(!(m.wind>0))return
- if(m.type===6)at(m.x,m.y,1,()=>{
+ if(m.type===3)at(m.x,m.y,1,()=>{
+  const width=m.r+19,red='#df4653'
+  box(-width,-width,m.dashLength+2*width,width*2,width,'#ff54443b',red,3)
+  c.setLineDash([12,9])
+  c.beginPath();c.moveTo(0,0);c.lineTo(m.dashLength,0);paint(null,red,3)
+  c.setLineDash([])
+  for(let x=100;x<=m.dashLength;x+=80)at(x,0,1,()=>path('M-10 -15 L5 0 L-10 15',null,red,6))
+  oval(0,0,m.r+8+4*sin(18*clock),m.r+8+4*sin(18*clock),null,red,4)
+ },m.angle)
+ else if(m.type===6)at(m.x,m.y,1,()=>{
  box(0,-19,310,38,18,'#ff716240','#dd594d',2)
  path('M275 -10 L292 0 L275 10',null,'#de5347',5)
  },m.angle)
- else for(let i=0;i<8;i++){
- let a=m.angle+i*pi/4,r=36+10*m.wind
- oval(m.x+cos(a)*r,m.y+sin(a)*r,6,6,'#ffdcff','#a850b2',2)
+}
+function jellyShot(b){
+ const a=Math.atan2(b.vy,b.vx)
+ if(b.delay>0){
+  const r=14+45*b.delay
+  oval(b.x+cos(a)*r,b.y+sin(a)*r,5,5,'#ffdcff','#a850b2',2)
+  return
  }
+ at(b.x,b.y,1,()=>{
+  path('M-31 4 Q-20 0 0 0',null,'#f69cf4aa',7)
+  oval(0,0,10,10,'#e873db','#72297e',2.5)
+  oval(-2,-3,3,3,'#fff')
+ },a)
 }
 function drawShot(b,projectileSkin=skin){
  at(b.x,b.y,1,()=>{
@@ -472,6 +519,13 @@ const stock=[
  ['👑','奥咕小队长',3,25,'召唤或强化奥咕，帮手等级 +3',d=>d.buddy+=3],
  ['🌟','流星小斗篷',3,21,'伤害 +1.4，移速 +20',d=>{d.damage+=1.4;d.speed+=20}]
 ]
+const markupPerWave=3.5
+function refreshPrice(d){
+ return 6+2*d.refreshes
+}
+function itemPrice(base,wave){
+ return Math.round(base*(1+markupPerWave*(wave-1)/100))
+}
 function roll(d){
  const pool=stock.filter(i=>i[2]<=d.shop&&!(d.instant&&i[1]==='小狗闪电镐'))
  d.items=[]
@@ -479,16 +533,22 @@ function roll(d){
  const weights=pool.map(i=>[1,.72,.52][d.shop-i[2]])
  let pick=Math.random()*weights.reduce((a,b)=>a+b,0)
  let index=weights.findIndex(n=>(pick-=n)<=0)
- d.items.push(pool.splice(index,1)[0])
+ const item=pool.splice(index,1)[0].slice()
+ item[3]=itemPrice(item[3],d.shopWave)
+ d.items.push(item)
  }
 }
 function transact(d,op){
  const item=d.items[op]
- const price=op==='level'?[0,12,21][d.shop]:op==='refresh'?4:item?.[3]
+ const price=op==='level'?[0,12,21][d.shop]:op==='refresh'?refreshPrice(d):item?.[3]
  if(!price||d.coins<price)return false
  d.coins-=price
  if(item){item[5](d);d.items[op]=null}
- else{if(op==='level')d.shop++;roll(d)}
+ else{
+  if(op==='level')d.shop++
+  if(op==='refresh')d.refreshes++
+  roll(d)
+ }
  return true
 }
 const kickFrameTime = 0.05
@@ -499,7 +559,9 @@ const turtleCharge = 0.30
 function createLocalBattle(seats,onAttack=()=>{}){
  let phase="fight",wave=0,remaining,nextRock=3,rocks=[],notice='',noticeUntil=0,income=0
  let time=0,kills=0,spawn=0,boss,mobs=[],shots=[],hostile=[],fx=[],loot=[]
- let serial=0,result=null,round=0,deadline=0
+ let pack=0,serial=0,result=null,round=0,deadline=0
+ let endless=false,pace=0,attackPace=0
+ const mobLimit=88
  const offers=new Map()
  const players=seats.map(({id,name,gold,skin},i)=>{
  const {damage,rate,reach,speed,max}=stats(skin,gold)
@@ -507,7 +569,7 @@ function createLocalBattle(seats,onAttack=()=>{}){
  hp:max,max,level:1,xp:0,need:10,inv:0,rate,damage,speed,reach,range:skin===4?225:150,
  count:[4,8].includes(skin)?2:1,dir:1,lastShot:-5,hurt:-5,aim:1,tilt:0,
  armor:0,extra:0,dig:1,crit:0,pierce:skin===1?2:0,luck:skin===10?.065:.018,splash:false,fire:0,
- shop:1,coins:skin===6?-8:0,yield:8,buddy:0,idle:0,bank:0,bag:[]}
+ shop:1,shopWave:1,refreshes:0,coins:skin===6?-8:0,yield:8,buddy:0,idle:0,bank:0,bag:[]}
  })
  // Current actor for the single-actor attack and enemy routines, scoped to this match.
  let p=players[0]
@@ -532,6 +594,7 @@ function createLocalBattle(seats,onAttack=()=>{}){
  if(!p.splash&&![3,5,7,10].includes(skin))choices.push(['🎇 星光烟花','命中时溅射周围敌人',()=>p.splash=true])
  if(p.count<5&&![5,7,9,10].includes(skin))choices.push(['💕 多重发射','每次多发一颗子弹',()=>p.count++])
  const available=choices.filter((_,i)=>[p.rate>.16,true,p.range<440,p.max<12,p.speed<385,p.crit<.84,p.dig<3,p.armor<3,p.extra<2,p.pierce<5&&![5,7,9,10].includes(skin),p.luck<.12][i]!==false)
+ if(available.length<3)available.push(['🪙 零花钱','立即获得 8 金币',()=>p.coins+=8])
  let cards=[]
  while(cards.length<3){
  let [name,info,fn]=available.splice(Math.floor(random()*(cards.length?available.length:Math.min(2,available.length))),1)[0]
@@ -552,7 +615,14 @@ function nextReward(){
  dog.bank--
  offers.set(dog.id,cardsFor(dog))
  }
- if(!offers.size){phase='shop';for(const d of players)roll(d)}
+ if(!offers.size){
+  phase='shop'
+  for(const d of players){
+   d.shopWave=wave
+   d.refreshes=0
+   roll(d)
+  }
+ }
 }
 function awardStars(n){
  for(const d of players){
@@ -563,19 +633,32 @@ function awardStars(n){
  }
 }
 function settle(){
- phase='reward';shots=[];hostile=[]
+ if(phase!=='fight'||result)return
+ shots=[];hostile=[]
  awardStars(loot.filter(o=>!o.heart).length)
  loot=loot.filter(o=>o.heart)
  for(const dog of players){dog.coins+=6;dog.mine=null;dog.walk=false}
+ if(wave===10){phase='cleared';return finish(true)}
+ phase='reward'
+ nextReward()
+}
+function enterEndless(){
+ if(result!=='win'||endless)return
+ endless=true
+ result=null
+ phase='reward'
  nextReward()
 }
 function advance(){
  if(phase!=='shop')return
- if(wave===10)return finish(true)
  phase='fight';newWave()
 }
 function newWave(){
- nextRock=time+2;wave++;remaining=15+3*wave;spawn=.9;boss=null
+ nextRock=time+2;wave++;remaining=Math.min(45,15+3*wave);spawn=.8;pack=0;boss=null
+ // Slow the growth of movement and projectile speeds after the campaign.
+ const extra=Math.max(0,wave-10)
+ pace=Math.min(9,wave-1)+10*extra/(15+extra)
+ attackPace=pace*(.6+.4*pace/9)
  hostile=[];shots=[]
  for(const dog of players){
   dog.hp=dog.hp?Math.min(dog.max,dog.hp+2):Math.ceil(dog.max/2)
@@ -585,13 +668,17 @@ function newWave(){
   dog.charge=null
   dog.idle=0
  }
- if(wave===10)boss=addMob(0,0,3)
- for(let i=0;i<4+Math.floor(wave/3);i++){
- let a=i*2.4+random()*.5
- let m=addMob(a,340,i===0?[0,0,6,4,5,7,6,7,5,6,7][wave]:0)
- if(offscreen(m)){mobs.pop();addMob(0,0,m.type)}
+ if(wave%5===0)boss=addMob(0,520,3)
+ const offset=random()*2*pi
+ addGroup(offset,340,0,4)
+ addGroup(offset+2.1,350,1,3)
+ addGroup(offset+4.2,360,2,2)
+ for(let i=0;i<Math.min(8,Math.floor(wave/2));i++){
+  const type=i===0?[0,0,6,4,5,7,6,7,5,6,7][wave]??(wave%2?6:7):0
+  addMob(offset+1+i*2.4,395,type)
  }
- announce(['','停下攻击 · 靠近紫水晶采金币','小野猪来了，避开红色冲撞线！','小法师会远程射击','蜜蜂会发射三颗子弹','水母的珍珠会弯着飞！','小心成群的冲撞','弹幕变密了，留意走位','守住草地！','再坚持一波就到首领啦','最终波 · 坚持到最后并击败皇冠怪'][wave])
+ const tip=['','停下攻击 · 靠近紫水晶采金币','小野猪来了，避开红色冲撞线！','小法师开始成群出没了！','蜜蜂会发射三颗子弹','','小心成群的冲撞','水母倒下后会爆开弧形弹！','守住草地！','再坚持一波就到首领啦'][wave]
+ announce(boss?boss.title+'来了 · 留意增援，侧身躲冲撞！':tip||'无尽模式 · 第 '+wave+' 波')
 }
 
  function miningUpdate(dt,live){
@@ -620,7 +707,8 @@ function newWave(){
  }
  rocks=rocks.filter(o=>!o.done)
  }
- function bulletSpeed(base){return base*(1+.02*(wave-1))}
+ function enemySpeed(base){return base*(1.08+.075*attackPace)}
+ function cooldown(seconds){return seconds/(1.12+.09*attackPace)}
 function hurt(projectile=false){
  if(!projectile&&p.inv>0)return
  if(p.skin===1&&random()<.2){p.dodge=time+.45;return}
@@ -629,38 +717,59 @@ function hurt(projectile=false){
  p.inv=1.6+p.extra
  if(!p.hp){p.mine=null;p.pet=null}
 }
-function attackSpecial(m,d,dt){
+function charge(m,d,dt){
  if(m.dash>0){
+ const step=Math.min(m.dash,dt)*m.dashSpeed
  m.dash-=dt
- m.x=clamp(m.x+cos(m.angle)*dt*490,20,W-20)
- m.y=clamp(m.y+sin(m.angle)*dt*490,85,H-20)
+ const x=m.x+cos(m.angle)*step,y=m.y+sin(m.angle)*step
+ m.x=clamp(x,m.r,W-m.r)
+ m.y=clamp(y,85,H-m.r)
+ if(m.x!==x||m.y!==y)m.dash=0
  return 0
  }
  if(m.wind>0){
  m.wind-=dt
  if(m.wind<=0){
- if(m.type===6)m.dash=.63
- else for(let i=0;i<8;i++){
- const a=m.angle+i*pi/4,speed=bulletSpeed(114)
- hostile.push({x:m.x+cos(a)*25,y:m.y+sin(a)*25,vx:cos(a)*speed,vy:sin(a)*speed,turn:1.12,life:3.5})
- }
- m.cool=3.4
+ m.dash=m.dashLength/m.dashSpeed
+ m.cool=m===boss?.85:cooldown(3.4)
  }
  return 0
  }
- if(d>(m.type===6?365:Math.min(365,p.reach+24))||m.x<15||m.y<85||m.x>W-15||m.y>H-15)return 1
- if((m.cool-=dt)<=0){m.wind=.85;m.angle=Math.atan2(p.y-m.y,p.x-m.x)}
- return m.type===6||d>Math.min(205,p.reach-16)?1:0
+ if(d>365||m.x<15||m.y<85||m.x>W-15||m.y>H-15)return 1
+ if((m.cool-=dt)<=0){
+  m.wind=.85;m.angle=Math.atan2(p.y-m.y,p.x-m.x)
+  m.dashLength=310;m.dashSpeed=520+11*pace
+  return 0
+ }
+ return 1
+}
+function jellyBurst(m){
+ const speed=enemySpeed(135),offset=random()*pi/4
+ for(let i=0;i<8;i++){
+  const a=offset+i*pi/4
+  hostile.push({x:m.x,y:m.y,vx:cos(a)*speed,vy:sin(a)*speed,turn:1.12,life:3.5,delay:.4})
+ }
+ burst(m,'#ef93ef')
 }
 function hit(m,damage){
  if(m.hp<=0)return
  m.hp-=damage;m.flash=.09
+ if(m===boss&&!m.queen&&m.hp>0&&m.hp<=m.max/2&&!m.enraged){
+  m.enraged=true
+  if(!m.aims)m.cool=Math.min(m.cool,.4)
+  announce('皇冠王发怒了！弹幕加速')
+ }
  if(m.hp>0)return
+ if(m.type===7)jellyBurst(m)
  kills++;burst(m,'#fff9d3')
  const x=clamp(m.x,45,W-45),y=clamp(m.y,110,H-40)
  loot.push({x,y,born:time,heart:false})
  if(random()<p.luck)loot.push({x:x+16,y,heart:true})
- if(m===boss){boss=null;hostile=[];announce('皇冠怪已击败！守到本波结束')}
+ if(m===boss){
+  boss=null
+  hostile=[]
+  announce(m.title+'已击败！'+(remaining>0?'守到本波结束':'清掉余下的小怪'))
+ }
 }
 function impact(b,m){
  const skin=p.skin
@@ -675,46 +784,125 @@ function impact(b,m){
  b.hit.push(m);b.dead=p.skin!==9&&b.hit.length>p.pierce
 }
 
- function addMob(a,r,type){
- // Keep the encounter close even when the player reaches a corner of the map.
- let x,y
+ function addGroup(a,r,type,count){
+ // Keep the whole formation inside the garden, away from both dogs.
+ const margin=24*(count-1)
  const radius=r||585+random()*110
  for(let attempt=0;attempt<18;attempt++){
  const angle=attempt===17?Math.atan2(H/2-p.y,W/2-p.x):r&&attempt===0?a:random()*2*pi
- x=p.x+cos(angle)*radius;y=p.y+sin(angle)*radius
- if(x>=48&&x<=W-48&&y>=110&&y<=H-50)break
+ const x=p.x+cos(angle)*radius,y=p.y+sin(angle)*radius
+ if(x<50+margin||x>W-50-margin||y<110+margin||y>H-50-margin)continue
+ if(attempt<17&&players.some(d=>d.hp&&dist(d,{x,y})<210+margin))continue
+ let first
+ for(let i=0;i<count&&mobs.length<mobLimit;i++){
+  const shift=i*48-margin
+  const m=spawnAt(x-sin(angle)*shift,y+cos(angle)*shift,first?.type??type)
+  first??=m
  }
+ return first
+ }
+}
+function addMob(a,r,type){return addGroup(a,r,type,1)}
+function spawnAt(x,y,type){
  const pool=[0,0,0,1,1,2,...(wave>=2?[6]:[]),...(wave>=3?[4]:[]),...(wave>=4?[5]:[]),...(wave>=5?[7]:[])]
  type??=pool[Math.floor(random()*pool.length)]
- const t=wave-1
- const base=type===3?72:[1,1,2,0,2,2,3,3][type]+.043*t*t+.155*t
- const hp=Math.max(1,Math.round(base*(1+(players.length-1)*(type===3?.65:.14))))
- const speed=[49,70,42,51,65,80,72,60][type]+1.5*t+.25*t*t
- let m={x,y,type,hp,max:hp,speed,r:type===3?48:19,flash:0,cool:.75}
+ const t=Math.min(9,wave-1),extra=Math.max(0,wave-10)
+ const queen=wave%10===5
+ let hp
+ if(type===3){
+  const base=wave===5?80:(360+32*extra+1.2*extra*extra)*(queen?.85:1)
+  // Scale the previous integer HP for this encounter, including the duo bonus.
+  hp=Math.round(base*(players.length===2?1.8:1))*wave
+ }else{
+  const base=[1,1,2,0,2,2,3,3][type]+.44*t+.112*t*t+2.55*extra+.04*extra*extra
+  hp=Math.round(base*(players.length===2?1.14:1))
+ }
+ const speed=[61,85,55,62,78,95,87,84][type]+3.5*pace+.46*pace*pace
+ let m={x,y,type,hp,max:hp,speed,r:19,flash:0,cool:cooldown(.75)}
+ if(type===3){
+  m.queen=queen
+  m.title=queen?'蜂蜜女王':'皇冠王'
+  m.volley=0
+  m.r=queen?41:52
+  m.summonIn=2
+  m.chargeIn=4
+  m.cool=.35
+ }
  mobs.push(m);return m
 }
 function burst(o,f){
  for(let i=0;i<5;i++)fx.push({x:o.x,y:o.y,vx:random()*180-90,vy:random()*180-110,life:.4,f})
 }
 function offscreen(b){return b.x<-50||b.x>W+50||b.y<-50||b.y>H+50}
+function bossPattern(m,angle){
+ const rings=m.volley%2===1
+ const furious=m.enraged
+ const count=m.queen?(rings?10:5):furious?(rings?18:11):(rings?14:7)
+ const spread=m.queen?.32:furious?.19:.26
+ return Array.from({length:count},(_,i)=>rings
+   ?angle+(i+.5)*2*pi/count
+   :angle+(i-(count-1)/2)*spread)
+}
+function summon(m){
+ const count=m.queen?3:m.enraged?5:4
+ const angle=Math.atan2(m.y-p.y,m.x-p.x)
+ let spawned=0
+ for(let i=0;i<12&&spawned<count&&mobs.length<mobLimit;i++){
+  const a=angle+Math.ceil(i/2)*(i%2?1:-1)*pi/6
+  const x=m.x+cos(a)*120,y=m.y+sin(a)*120
+  if(x<40||x>W-40||y<110||y>H-40||players.some(d=>d.hp&&dist(d,{x,y})<145))continue
+  const minion=spawnAt(x,y,m.queen?5:spawned%2?6:1)
+  burst(minion,'#ffce61')
+  spawned++
+ }
+ if(spawned)announce(m.title+'召唤了 '+spawned+' 只小怪！',1.2)
+ m.summonIn=cooldown(m.queen?10:m.enraged?8:10)
+}
+function bossTurn(m,d,dt){
+ m.chargeIn-=dt
+ m.summonIn-=dt
+ if(m.dash>0||m.wind>0)return charge(m,d,dt)
+ if(!m.aims){
+  if(m.chargeIn<=0&&d<=550){
+   m.angle=Math.atan2(p.y-m.y,p.x-m.x)
+   m.wind=m.enraged?.8:1
+   m.dashSpeed=(m.queen?540:610)+8*pace
+   m.dashLength=clamp(d+100,300,570)
+   m.chargeIn=cooldown(m.enraged?7:9)
+   return 0
+  }
+  if(remaining>0&&m.summonIn<=0)summon(m)
+ }
+ return enemyFire(m,d,dt)
+}
 function enemyFire(m,d,dt){
- const big=m.type===3,bee=m.type===5
+ const big=m===boss
+ const furious=m.enraged
+ const bee=m.type===5
+ const reach=big?840:616+16*pace
  if(m.aims){
- if((m.cool-=dt)<=0){
- for(let a of m.aims){
- const speed=bulletSpeed(big?168:bee?142:182)
- hostile.push({x:m.x,y:m.y,vx:cos(a)*speed,vy:sin(a)*speed,life:4})
+  m.cool-=dt
+  if(m.cool<=0){
+   const speed=enemySpeed(big?(furious?228:185):bee?158:190)
+   const muzzle=big?m.r:0
+   for(const a of m.aims){
+    const x=m.x+cos(a)*muzzle, y=m.y+sin(a)*muzzle
+    hostile.push({x,y,vx:cos(a)*speed,vy:sin(a)*speed,life:(reach+140)/speed})
+   }
+   if(big)m.volley++
+   m.cool=cooldown(big?(m.queen?1.98:furious?.93:1.55):3.65)
+   m.aims=null
+  }
+  return 0
  }
- m.cool=big?2.4:3.7;m.aims=null
+ if(d>reach)return 1
+ m.cool-=dt
+ if(m.cool<=0){
+  const angle=Math.atan2(p.y-m.y,p.x-m.x)
+  m.aims=big?bossPattern(m,angle):bee?[angle-.31,angle,angle+.31]:[angle]
+  m.cool=big?(furious?.54:.72):.78
  }
- return 0
- }
- if(d>Math.min(350,p.reach+24)||m.x<22||m.y<80||m.x>W-22||m.y>H-22)return 1
- if((m.cool-=dt)<=0){
- let angle=Math.atan2(p.y-m.y,p.x-m.x)
- m.aims=(big?[-.8,-.4,0,.4,.8]:bee?[-.31,0,.31]:[0]).map(delta=>angle+delta)
- m.cool=.72
- }
+ // Long-range shooters keep approaching until even a melee dog can reach them.
  return big||d>Math.min(245,p.reach-16)?1:0
 }
 
@@ -772,7 +960,7 @@ function enemyFire(m,d,dt){
 }
 const close=dist(m,p)<52,x=p.x+(close?0:p.mx),y=p.y+(close?0:p.my)
 const heading=Math.atan2(m.y-y,m.x-x)
- const speed=bulletSpeed(styles[skin][4])
+ const speed=styles[skin][4]*(1+.02*pace)
  // End the shot at the range circle centered on the dog's launch position.
  const ux=cos(heading),uy=sin(heading),dx=x-p.x,dy=y-p.y
  const along=dx*ux+dy*uy
@@ -806,9 +994,15 @@ const heading=Math.atan2(m.y-y,m.x-x)
   if(live.some(d=>d.kick&&time-d.kick.start<kickDuration))return
   return settle()
  }
- if(spawn<=0&&remaining>0&&mobs.length<45){
- spawn=(1.46-.052*wave)/(1+.35*(live.length-1));addMob(0,0)
- if(wave>=7&&random()<.15)addMob(0,0)
+ if(spawn<=0&&remaining>0&&mobs.length<mobLimit){
+  spawn=Math.max(.43,1.04-.052*pace)/(1+.42*(live.length-1))
+  const every=wave>=4?2:3
+  pack++
+  const count=(pack-1)%every===0?Math.min(6,3+Math.floor(wave/4)):1
+  if(wave<=2&&pack%6===0){
+   addMob(random()*2*pi,560,4)
+   if(wave===1&&pack===6)announce('小法师来了 · 侧移躲开紫色瞄准线！')
+  }else addGroup(0,0,undefined,count)
  }
 
 
@@ -866,15 +1060,19 @@ const heading=Math.atan2(m.y-y,m.x-x)
  p=nearest(live,m)
  let d=dist(p,m)||1,v=m.speed*dt/d
  if(m.slow>time)v*=.38
- if(m.type>=6)v*=attackSpecial(m,d,dt)
- else if(m.type>=3)v*=enemyFire(m,d,dt)
+ if(m===boss)v*=bossTurn(m,d,dt)
+ else if(m.type===6)v*=charge(m,d,dt)
+ else if(m.type===4||m.type===5)v*=enemyFire(m,d,dt)
  m.x+=(p.x-m.x)*v;m.y+=(p.y-m.y)*v;m.flash-=dt
  if(dist(p,m)<m.r+19&&p.inv<=0){
  hurt()
- m.x+=(m.x-p.x)*85/d;m.y+=(m.y-p.y)*85/d
+ if(m!==boss&&!(m.dash>0||m.wind>0)){
+  m.x+=(m.x-p.x)*85/d;m.y+=(m.y-p.y)*85/d
+ }
 
  }}
  for(let b of hostile){
+ if(b.delay>0){b.delay-=dt;continue}
  if(b.turn){
  const a=b.turn*dt
  ;[b.vx,b.vy]=[b.vx*cos(a)-b.vy*sin(a),b.vx*sin(a)+b.vy*cos(a)]
@@ -911,14 +1109,14 @@ const heading=Math.atan2(m.y-y,m.x-x)
  for(const k of keys)if(o[k]!=null)item[k]=o[k]
  return item
  })
- return {time,wave,remaining,kills,phase,income,notice,noticeUntil,result,round,deadline:Math.ceil(deadline),waiting:offers.size,
- players,rocks,boss:boss?{hp:boss.hp,max:boss.max}:null,
- mobs:points(mobs,['type','r','flash','aims','wind','angle']),loot:points(loot,['heart']),
- shots:points(shots.filter(b=>b.delay<=0),['skin','vx','vy']),hostile:points(hostile,[]),
+ return {time,wave,endless,remaining,kills,phase,income,notice,noticeUntil,result,round,deadline:Math.ceil(deadline),waiting:offers.size,
+ players,rocks,boss:boss?{hp:boss.hp,max:boss.max,title:boss.title,queen:boss.queen,enraged:boss.enraged}:null,
+ mobs:points(mobs,['type','r','flash','aims','enraged','wind','angle','dashLength','dash','queen']),loot:points(loot,['heart']),
+ shots:points(shots.filter(b=>b.delay<=0),['skin','vx','vy']),hostile:points(hostile,['turn','delay','vx','vy']),
  fx:points(fx,['life','f'])}
  }
  newWave()
- return {tick,choose,advance,snapshot,cards:id=>offers.get(id)?.map(({name,info})=>({name,info}))}
+ return {tick,choose,advance,snapshot,enterEndless,cards:id=>offers.get(id)?.map(({name,info})=>({name,info}))}
 }
 let two=false,active=0
 const configs=[{id:1,name:'1P',gold:true,skin:0},{id:2,name:'2P',gold:false,skin:4}]
@@ -973,6 +1171,7 @@ function start(){
 }
 function readPair(w){
  duo.players=w.players
+ duo.endless=w.endless
  p=w.players[0];gold=p.gold;skin=p.skin;mining=p.mine
  ;({time,wave,remaining,kills,boss,rocks,notice,noticeUntil,mobs,hostile,loot,shots,fx}=w)
  if(w.income>duo.income){duo.income=w.income;beep(1150)}
@@ -1011,24 +1210,32 @@ function shop(index){
  const next=index+1<duo.players.length
  const currency=amount=>'🪙 '+amount
  menu.innerHTML='<section class="store"><h2>小狗商店　Lv.'+d.shop+'</h2><div class="cash">'+(two?d.name+' · ':'')+styles[d.skin][0]+'小狗　'+currency(d.coins)+'</div>'+
- '<small>第 '+wave+' 波完成，已获得 6 金币 · 每块矿石 +'+d.yield+' 金币</small>'+
+ '<small>第 '+wave+' 波 · 结算 +6 · 每矿 +'+d.yield+' · 商品涨幅 '+((d.shopWave-1)*markupPerWave)+'%</small>'+
  '<div class="goods">'+d.items.map((item,i)=>item?'<button class="tier'+item[2]+'" data-buy="'+i+'" '+(item[3]>d.coins?'disabled':'')+'><span>'+item[0]+'</span>'+item[1]+'<small>'+item[4]+'</small><b>'+currency(item[3])+'</b></button>':'<button disabled>已售出</button>').join('')+'</div>'+
- '<button data-buy="refresh" '+(d.coins<4?'disabled':'')+'>刷新 · 4 金币</button>'+
+ '<button data-buy="refresh" '+(d.coins<refreshPrice(d)?'disabled':'')+'>刷新 · '+refreshPrice(d)+' 金币</button>'+
  (d.shop<3?'<button data-buy="level" '+(d.coins<[0,12,21][d.shop]?'disabled':'')+'>升级商店 · '+[0,12,21][d.shop]+' 金币</button>':'<small>商店已满级</small>')+
- '<div><button class="pink" id="continue">'+(next?'换 2P 购物':wave===10?'查看结算':'进入第 '+(wave+1)+' 波')+'</button></div></section>'
+ '<div><button class="pink" id="continue">'+(next?'换 2P 购物':'进入第 '+(wave+1)+' 波')+'</button></div></section>'
  menu.querySelectorAll('[data-buy]').forEach(btn=>btn.onclick=()=>{
  if(transact(d,btn.dataset.buy)){beep(780);shop(index)}
  })
  $id('continue').onclick=()=>{
  if(next)return shop(index+1)
  duo.battle.advance();readPair(duo.battle.snapshot())
- if(duo.battle.snapshot().result)return finish(true)
  setState('play')
  }
 }
 function finish(win){
  setState('end');beep(win?950:160)
- panel(win?'一起守住草地啦！':'抱抱小狗，再来一次吧','第 '+wave+' 波 · 击败 '+kills+' 只 · 挖矿 '+duo.income+' 次',[['再来一局',start,'pink'],['重新选角',home]])
+ const summary='第 '+wave+' 波 · 击败 '+kills+' 只 · 挖矿 '+duo.income+' 次'
+ const buttons=[['再来一局',start,win?'':'pink'],['重新选角',home]]
+ if(win)buttons.unshift(['无尽模式',()=>{
+  duo.battle.enterEndless()
+  readPair(duo.battle.snapshot())
+  setState('up')
+  chooseReward()
+ },'pink'])
+ panel(win?'十波通关，守住草地啦！':duo.endless?'无尽挑战结束':'抱抱小狗，再来一次吧',
+  summary+(win?'<small>选择无尽模式，保留装备，升级补给后迎战第 11 波</small>':''),buttons)
 }
 function toggle(){
  if(state==='pause')return setState('play')
@@ -1063,7 +1270,6 @@ function drawPair(team){
  }
  p=team[0];gold=p.gold;skin=p.skin;mining=p.mine
 }
-
 </script><script>const menu=document.querySelector('#menu'),sound=document.querySelector('#sound'),pause=document.querySelector('#pause')
 let state='home',gold=true,p,time,kills,mobs,loot,shots,hostile,fx,spawn,fire,heal,boss,keys={},stick,ac,muted=false
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),dist=(a,b)=>hypot(a.x-b.x,a.y-b.y)
@@ -1129,11 +1335,12 @@ function drawPlay(team){
  let s=m.r/19
  shadow(m.x,m.y+14*s,s)
  c.globalAlpha=m.flash>0?.46:1
- if(m.type>=6)newEnemy(m);else if(m.type>=4)specialMob(m);else blob(m.x,m.y+sin(clock*6+m.x*.02)*3,s,m.type)
+ if(m.type===3)drawLeader(m);else if(m.type>=6)newEnemy(m);else if(m.type>=4)specialMob(m);else blob(m.x,m.y+sin(clock*6+m.x*.02)*3,s,m.type)
  c.globalAlpha=1
  }
  for(let b of shots)if(!b.delay||b.delay<=0)drawShot(b,b.skin)
  for(let b of hostile){
+ if(b.turn){jellyShot(b);continue}
  oval(b.x,b.y,10,10,'#ad60eb','#582c71',2.5)
  oval(b.x-3,b.y-3,3,3,'#fff')
  }
@@ -1177,9 +1384,15 @@ function drawHud(team){
  let t=Math.ceil(remaining)
  at(W*.51,48,compact?.8:1,()=>{
  box(-97,-30,194,68,24,white)
- label('第 '+wave+' / 10 波',0,-12,18)
+ label(duo?.endless?'无尽 · 第 '+wave+' 波':'第 '+wave+' / 10 波',0,-12,18)
  label(t?'00:'+String(t).padStart(2,'0'): mobs.length?'清场 · 剩 '+mobs.length:'清场完成',0,16,24)
- if(boss){box(-90,43,180,12,6,white);box(-90,43,180*Math.max(0,boss.hp)/boss.max,12,6,pink,null)}
+ if(boss){
+  const ratio=clamp(boss.hp/boss.max,0,1)
+  const angry=boss.enraged
+  box(-96,44,192,13,7,white)
+  box(-95,45,190*ratio,11,6,boss.queen?'#ffb532':angry?'#f24466':pink,null)
+  label((boss.title||'皇冠王')+(angry?' · 狂暴':''),0,74,17,angry?'#bb2249':ink,5)
+ }
  })
  at(62,compact?106:122,.81,()=>{box(-39,-22,120,44,20,white);coin(-11,0,.93);label(''+(p.coins??0),43,2,21)})
  if(duo&&two){
@@ -1210,6 +1423,7 @@ window.onkeydown=e=>{
  let k=e.key.toLowerCase()
  if(state==='online')return window.network.key(k,e)
  if(state==='home'){
+ if(document.readyState==='loading')return
  if(e.target.tagName==='BUTTON'&&['enter',' '].includes(k))return
  if(['a','arrowleft','d','arrowright'].includes(k)){configs[active].gold=['a','arrowleft'].includes(k);home()}
  if(k==='enter'||k===' '){e.preventDefault();start()}
@@ -1233,8 +1447,12 @@ canvas.onpointermove=e=>{
 canvas.onpointerup=canvas.onpointercancel=()=>stick=null
 pause.onclick=toggle
 window.onresize=resize
-resize();audioIcon();home();requestAnimationFrame(frame)
-
+resize();audioIcon()
+// The offline audio script can still be parsing when the canvas first appears.
+document.addEventListener('DOMContentLoaded',()=>{
+ if(state==='home')home()
+ requestAnimationFrame(frame)
+})
 </script><script>// Short, cached effects. Partial sweeps are [delay, duration, start Hz, end Hz, gain, noise].
 const attackVoices = {
   0: [[0,.21,350,63,.42],[0,.08,1800,110,.19,1],[.025,.12,810,370,.13]],
