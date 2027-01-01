@@ -571,14 +571,14 @@ function mineHud(){
  function record(w,duoMode){
   if(!saved.name)return
   const mode=duoMode?2:1,b=saved[mode]
-  const score=w.players.reduce((n,d)=>n+d.spent,w.kills)
+  const score=w.score
   if(score>b.score||w.wave>b.wave){
    b.wave=Math.max(b.wave,w.wave);b.score=Math.max(b.score,score);b.dirty=true;save()
   }
   sync(mode)
  }
  function open(back,mode=two?2:1,sort='score',page=0){
-  menu.innerHTML='<section class="ranking"><h2>🏆 小狗排行榜</h2><div id="modes"></div><div class="best"></div><div id="order"></div><small>得分 = 击杀数 + 消费金币 · 两项纪录分别保留</small><div id="rows"></div><button id="rename"></button><button id="back">返回</button></section>'
+  menu.innerHTML='<section class="ranking"><h2>🏆 小狗排行榜</h2><div id="modes"></div><div class="best"></div><div id="order"></div><small>得分 = 击杀数 + 累计获得的金币 · 两项纪录分别保留</small><div id="rows"></div><button id="rename"></button><button id="back">返回</button></section>'
   const rows=$id('rows'),personal=menu.querySelector('.best')
   const label=()=>personal.textContent=saved.name+' · 最高第 '+saved[mode].wave+' 波 · '+saved[mode].score+' 分'
   label()
@@ -672,7 +672,7 @@ function transact(d,op){
  const item=d.items[op]
  const price=op==='level'?[0,12,21][d.shop]:op==='refresh'?refreshPrice(d):item?.[3]
  if(!price||d.coins<price||item&&!eligible(d,item))return false
- d.coins-=price;d.spent+=price
+ d.coins-=price
  if(item){item[5](d);d.items[op]=null}
  else{
   if(op==='level')d.shop++
@@ -688,7 +688,7 @@ const turtleCharge = 0.30
 
 function createLocalBattle(seats,onAttack=()=>{}){
  let phase="fight",wave=0,remaining,nextRock=3,rocks=[],notice='',noticeUntil=0,income=0
- let time=0,kills=0,spawn=0,boss,mobs=[],shots=[],hostile=[],fx=[],loot=[]
+ let time=0,kills=0,earned=0,spawn=0,boss,mobs=[],shots=[],hostile=[],fx=[],loot=[]
  let pack=0,serial=0,result=null,round=0,deadline=0
  let endless=false,pace=0,attackPace=0
  const mobLimit=88
@@ -699,12 +699,16 @@ function createLocalBattle(seats,onAttack=()=>{}){
  hp:max,max,level:1,xp:0,need:10,inv:0,rate,damage,speed,reach,range:skin===4?225:150,
  count:[4,8].includes(skin)?2:1,dir:1,lastShot:-5,hurt:-5,aim:1,tilt:0,
  armor:0,extra:0,dig:1,crit:0,pierce:skin===1?2:0,luck:skin===10?.065:.018,splash:false,fire:0,
- spent:0,light:0,burgerValue:5,starBonus:0,expBonus:0,remote:false,split:0,converted:0,
+ light:0,burgerValue:5,starBonus:0,expBonus:0,remote:false,split:0,converted:0,
  shop:1,shopWave:1,refreshes:0,coins:skin===6?-20:0,yield:8,buddy:0,idle:0,bank:0,bag:[]}
  })
  // Current actor for the single-actor attack and enemy routines, scoped to this match.
  let p=players[0]
  function finish(win){result=win?'win':'lost'}
+ function gainCoins(d,amount){
+  d.coins+=amount
+  earned+=amount
+ }
  function cardsFor(p){
  const skin=p.skin
   const choices=[
@@ -725,7 +729,7 @@ function createLocalBattle(seats,onAttack=()=>{}){
  if(!p.splash&&![3,5,7,10].includes(skin))choices.push(['🎇 星光烟花','命中时溅射周围敌人',()=>p.splash=true])
  if(p.count<5&&![5,7,9,10].includes(skin))choices.push(['💕 多重发射','每次多发一颗子弹',()=>p.count++])
  const available=choices.filter((_,i)=>[p.rate>.16,true,p.range<440,p.max<12,p.speed<385,p.crit<.84,p.dig<3,p.armor<3,p.extra<2,p.pierce<5&&![5,7,9,10].includes(skin),p.luck<.12][i]!==false)
- if(available.length<3)available.push(['🪙 零花钱','立即获得 8 金币',()=>p.coins+=8])
+ if(available.length<3)available.push(['🪙 零花钱','立即获得 8 金币',()=>gainCoins(p,8)])
  let cards=[]
  while(cards.length<3){
  let [name,info,fn]=available.splice(Math.floor(random()*(cards.length?available.length:Math.min(2,available.length))),1)[0]
@@ -787,7 +791,7 @@ function collect(dt){
   if(t<1)return true
   for(const dog of players){
    const value=o.heart?dog.burgerValue:1
-   dog.coins+=value;dog.converted+=value
+   gainCoins(dog,value);dog.converted+=value
    dog.reward={x:dog.x,y:dog.y,amount:dog.converted,until:time+.22}
   }
   return false
@@ -796,7 +800,7 @@ function collect(dt){
 }
 function completeWave(){
  noticeUntil=0
- for(const dog of players)dog.coins+=6
+ for(const dog of players)gainCoins(dog,6)
  if(wave===10){phase='cleared';return finish(true)}
  phase='reward'
  nextReward()
@@ -865,7 +869,7 @@ function newWave(){
  income++
  for(const d of players){
  if(d.mine===rock){d.mine=null;d.fire=Math.max(.12,d.fire)}
- d.coins+=d.yield;d.reward={x:rock.x,y:rock.y,amount:d.yield,until:time+1.45}
+ gainCoins(d,d.yield);d.reward={x:rock.x,y:rock.y,amount:d.yield,until:time+1.45}
  }
  }
  }
@@ -927,10 +931,10 @@ function hit(m,damage){
  if(m.type===7)jellyBurst(m)
  kills++;burst(m,'#fff9d3')
  const x=clamp(m.x,45,W-45),y=clamp(m.y,110,H-40)
- loot.push({x,y,born:time,heart:false})
+ loot.push({x,y,heart:false})
  const bonus=players.reduce((n,d)=>n+d.starBonus,0)/4
  const extra=Math.floor(bonus)+(bonus%1&&random()<bonus%1?1:0)
- for(let i=0;i<extra;i++)loot.push({x:clamp(x+24*cos(i*2.4),40,W-40),y:clamp(y+24*sin(i*2.4),110,H-40),born:time,heart:false})
+ for(let i=0;i<extra;i++)loot.push({x:clamp(x+24*cos(i*2.4),40,W-40),y:clamp(y+24*sin(i*2.4),110,H-40),heart:false})
  if(random()<p.luck)loot.push({x:x+16,y,heart:true})
  if(m===boss){
   boss=null
@@ -1294,13 +1298,26 @@ const heading=Math.atan2(m.y-y,m.x-x)
 
  live=live.filter(d=>d.hp>0);if(!live.length)return finish(false)
  if(!remaining&&!mobs.length)return
- for(let o of loot){
- p=nearest(live,o)
-  let d=dist(o,p)
- if(d<30){
- if(o.heart){p.hp=Math.min(p.hp+(p.skin===3?2:1),p.max);burst(p,pink);}else{awardStars(1)}
- o.dead=true
- }else if(o.heart?d<60:d<p.range||time-o.born>5){o.x+=(p.x-o.x)*dt*490/d;o.y+=(p.y-o.y)*dt*490/d}
+ for(const o of loot){
+  let target,d=Infinity
+  for(const dog of live){
+   const distance=dist(o,dog)
+   if(distance<d&&distance<=(o.heart?60:dog.range)){
+    target=dog;d=distance
+   }
+  }
+  if(!target)continue
+  const step=dt*Math.max(490,target.speed+100)
+  if(d<=30+step){
+   if(o.heart){
+    target.hp=Math.min(target.max,target.hp+(target.skin===3?2:1))
+    burst(target,pink)
+   }else awardStars(1)
+   o.dead=true
+  }else{
+   o.x+=(target.x-o.x)*step/d
+   o.y+=(target.y-o.y)*step/d
+  }
  }
  loot=loot.filter(o=>!o.dead)
  for(let f of fx){f.x+=f.vx*dt;f.y+=f.vy*dt;f.life-=dt}
@@ -1314,7 +1331,7 @@ const heading=Math.atan2(m.y-y,m.x-x)
  for(const k of keys)if(o[k]!=null)item[k]=o[k]
  return item
  })
- return {time,wave,endless,remaining,kills,phase,income,notice,noticeUntil,result,round,deadline:Math.ceil(deadline),waiting:offers.size,
+ return {time,wave,endless,remaining,kills,earned,score:kills+earned,phase,income,notice,noticeUntil,result,round,deadline:Math.ceil(deadline),waiting:offers.size,
  players,rocks,boss:boss?{hp:boss.hp,max:boss.max,title:boss.title,queen:boss.queen,enraged:boss.enraged}:null,
  mobs:points(mobs,['type','r','flash','aims','enraged','wind','angle','dashLength','dash','queen']),loot:points(loot,['heart']),
  shots:points(shots.filter(b=>b.delay<=0),['skin','vx','vy']),hostile:points(hostile,['turn','delay','vx','vy']),
@@ -1450,9 +1467,9 @@ function addRetire(){
 function finish(win,silent=false){
  setState('end')
  if(!silent)beep(win?950:160)
- const w=duo.battle.snapshot(),spent=w.players.reduce((n,d)=>n+d.spent,0)
+ const w=duo.battle.snapshot()
  if(!silent)ranking.record(w,two)
- const summary='第 '+wave+' 波 · 击败 '+kills+' 只 · 挖矿 '+duo.income+' 次<br>消费 '+spent+' 金币 · 得分 '+(kills+spent)
+ const summary='第 '+wave+' 波 · 击败 '+kills+' 只 · 挖矿 '+duo.income+' 次<br>累计获得 '+w.earned+' 金币 · 得分 '+w.score
  const buttons=[['再来一局',start,win?'':'pink'],['重新选角',home]]
  buttons.push(['🏆 排行榜',()=>ranking.open(()=>finish(win,true))])
  if(win)buttons.unshift(['无尽模式',()=>{
