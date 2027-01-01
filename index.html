@@ -93,6 +93,22 @@ section.home{top:56%;width:100%;padding:0;overflow:visible;pointer-events:none}
 #controls button{width:clamp(34px,3.65vw,51px);padding:6px}
 @media(max-width:920px){#controls{top:6px;right:6px;gap:2px}#controls button{width:31px;padding:4px;border-width:2px}}
 @media(max-width:750px){#controls:has(#pause:not([hidden])){top:auto;bottom:10px;opacity:.92}#controls:has(#pause[hidden]){top:2px}#controls:has(#pause[hidden]) button{width:28px}}</style>
+<style>
+.ranking{width:min(540px,95vw);padding:22px;scrollbar-width:thin}
+.ranking *{touch-action:pan-y}
+.ranking h2{color:#ae485c}
+.ranking button{padding:7px 12px;font-size:15px;margin:5px;border-width:2px}
+.ranking .on{background:#ffd674}
+.ranking input{user-select:text;border:2px solid #80594a;border-radius:15px;padding:12px;width:88%;font:inherit;color:inherit;text-align:center;background:white}
+.ranking small{line-height:1.55;margin:7px auto;color:#795246}
+.ranking table{width:100%;border-collapse:collapse;font-size:15px;margin:12px auto}
+.ranking tr:nth-child(even){background:#ffedd6}
+.ranking td,.ranking th{padding:7px 3px;overflow-wrap:anywhere}
+.ranking th{font-size:14px;color:#895b42}
+.ranking td:nth-child(2){max-width:145px}
+.ranking tr:nth-child(2) td:first-child{color:#be6b00}
+.ranking .best{background:#d8f2de;padding:10px;border-radius:16px;margin:12px auto;font-size:15px}
+</style>
 
 <canvas aria-label="小狗大作战游戏区"></canvas>
 <div id="nowPlaying" role="status"></div><div id="controls"><button id="music"><svg viewBox="0 0 24 24"><path d="M9 5L21 2V16A4 3.6 0 1 1 18 12.5V7L11 8.6V18A4 3.6 0 1 1 8 14.5V5Z"/></svg></button><button id="nextSong" aria-label="切换歌曲"><svg viewBox="0 0 24 24"><path d="M4 4L16 12L4 20ZM17 4H20V20H17Z"/></svg></button><button aria-label="音效开关" title="音效开关" id="sound"></button><button aria-label="暂停或继续" id="pause"><svg viewBox="0 0 24 24"><rect x="5" y="4" width="5" height="16" rx="2"/><rect x="14" y="4" width="5" height="16" rx="2"/></svg></button></div>
@@ -385,7 +401,7 @@ const styles=[
  ['蘑菇','孢子爆炸，生命 +1，狗狗堡回复 2 点',1.65,.78,470,295,182,5],
  ['花朵','双花瓣齐射，吸星范围更大，经验 +25%',.82,.6,535,315,208,4],
  ['乌龟','停步遇敌时缩头蓄力，探头释放环形冲击波',3.1,1.16,0,200,145,5],
- ['贫穷','欠 8 金币开局，投掷缓慢旋转的树枝',2.35,.68,240,235,179,4],
+ ['贫穷','负债 20 金币，挖矿翻倍，木棍弹射最多 3 只',2.35,.68,240,235,179,4],
  ['围巾','甩出长围巾，重击前方矩形内的敌人',3.65,.76,0,177,199,4],
  ['乐器','短程两连奏，站定 1 秒后攻击间隔缩短 30%',.85,.46,520,252,205,4],
  ['踢球','足球贯穿，须跑近捡回才能再踢',4,.68,555,465,258,4],
@@ -501,8 +517,115 @@ function mineHud(){
  if(p.shield)oval(p.x,p.y,42,42,'#aeefff25','#81dbee',3)
 
 }
+</script><script>const ranking=(()=>{
+ const url='https://puppy-battle-scores-leeeki233.fabledhinny262144.chatgpt.site/scores'
+ const online=location.origin==='https://leeeki233.github.io'
+ const key='puppy-battle:profile:v1'
+ const fresh=()=>({token:crypto.randomUUID(),name:'',1:{wave:0,score:0},2:{wave:0,score:0}})
+ let saved,persistent=true,guest=false
+ try{saved=JSON.parse(localStorage.getItem(key))}catch{persistent=false}
+ saved??=fresh()
+ function save(){
+  try{
+   const old=JSON.parse(localStorage.getItem(key))
+   if(old?.token===saved.token)for(const mode of [1,2]){
+    for(const stat of ['wave','score'])saved[mode][stat]=Math.max(old[mode][stat],saved[mode][stat])
+   }
+   localStorage.setItem(key,JSON.stringify(saved))
+  }catch{persistent=false}
+ }
+ function identify(done,cancel){
+  menu.innerHTML='<section class="ranking"><h2>给小狗起个名字</h2><form><input aria-label="昵称" placeholder="小狗昵称" maxlength="12" autocomplete="off" required><small>用汉字或字母开头，可加数字、_ 和 -，最多 12 字</small><small></small><button class="pink">保存昵称</button></form><button id="skip"></button></section>'
+  const form=menu.querySelector('form'),input=form.querySelector('input')
+  form.lastElementChild.before(document.createElement('small'))
+  form.querySelectorAll('small')[1].textContent=(online?'昵称、最高波次和最高分会在排行榜公开。':'离线成绩只保存在本机。')+(persistent?'同一浏览器自动记住昵称。':'浏览器存储不可用，仅本次有效。')
+  input.value=saved.name;input.focus()
+  form.onsubmit=e=>{
+   e.preventDefault()
+   const name=input.value.trim()
+   if(!/^\p{L}[\p{L}\p{N}_-]{0,11}$/u.test(name)){form.querySelectorAll('small')[2].textContent='请检查昵称格式';return}
+   saved.name=name;guest=false
+   for(const m of [1,2])if(saved[m].wave)saved[m].dirty=true
+   save();sync(1);sync(2);done()
+  }
+  $id('skip').textContent=saved.name?'取消':'先当游客'
+  $id('skip').onclick=()=>{if(saved.name)return cancel();guest=true;done()}
+ }
+ const pending={}
+ async function sync(mode){
+  if(!online||!saved.name||!saved[mode].dirty)return
+  if(pending[mode])return pending[mode]
+  const data={name:saved.name,token:saved.token,mode,wave:saved[mode].wave,score:saved[mode].score}
+  pending[mode]=(async()=>{
+   let again=false
+   try{
+    const r=await fetch(url,{method:'POST',body:JSON.stringify(data),signal:AbortSignal.timeout(6000)})
+    if(!r.ok)throw Error()
+    const best=await r.json(),local=saved[mode]
+    if(!Number.isSafeInteger(best.wave)||!Number.isSafeInteger(best.score))throw Error()
+    local.wave=Math.max(local.wave,best.wave);local.score=Math.max(local.score,best.score)
+    again=local.wave>best.wave||local.score>best.score||saved.name!==data.name
+    local.dirty=again;save()
+   }catch{}finally{delete pending[mode];if(again)sync(mode)}
+  })()
+  return pending[mode]
+ }
+ function record(w,duoMode){
+  if(!saved.name)return
+  const mode=duoMode?2:1,b=saved[mode]
+  const score=w.players.reduce((n,d)=>n+d.spent,w.kills)
+  if(score>b.score||w.wave>b.wave){
+   b.wave=Math.max(b.wave,w.wave);b.score=Math.max(b.score,score);b.dirty=true;save()
+  }
+  sync(mode)
+ }
+ function open(back,mode=two?2:1,sort='score',page=0){
+  menu.innerHTML='<section class="ranking"><h2>🏆 小狗排行榜</h2><div id="modes"></div><div class="best"></div><div id="order"></div><small>得分 = 击杀数 + 消费金币 · 两项纪录分别保留</small><div id="rows"></div><button id="rename"></button><button id="back">返回</button></section>'
+  const rows=$id('rows'),personal=menu.querySelector('.best')
+  const label=()=>personal.textContent=(saved.name||'游客')+' · 最高第 '+saved[mode].wave+' 波 · '+saved[mode].score+' 分'
+  label()
+  function button(parent,title,action,on=false){
+   const b=document.createElement('button')
+   b.textContent=title;b.onclick=action;b.className=on?'on':'';parent.append(b)
+  }
+  for(const m of [1,2])button($id('modes'),m===1?'单人':'同机双人',()=>open(back,m,sort),mode===m)
+  for(const s of ['score','wave'])button($id('order'),s==='score'?'按得分':'按波次',()=>open(back,mode,s),s===sort)
+  $id('back').onclick=back
+  $id('rename').textContent=saved.name?'修改昵称':'设置昵称'
+  $id('rename').onclick=()=>identify(()=>open(back,mode,sort),()=>open(back,mode,sort))
+  if(!online){rows.textContent='离线版仅显示本机纪录';return}
+  rows.textContent='正在读取排行榜…'
+  ;(async()=>{
+   await sync(mode)
+   const res=await fetch(url+'?mode='+mode+'&sort='+sort+'&page='+page,{signal:AbortSignal.timeout(6000)})
+   if(!res.ok)throw Error()
+   const data=await res.json()
+   if(!rows.isConnected)return
+   label()
+   rows.innerHTML='<table><tr><th>排名</th><th>昵称</th><th>最高波次</th><th>最高分</th></tr></table>'
+   const table=rows.firstChild
+   data.rows.forEach((r,i)=>{
+    const tr=table.insertRow()
+    for(const value of [page*20+i+1,r.name,r.wave,r.score])tr.insertCell().textContent=value
+   })
+   if(!data.rows.length)rows.textContent='暂时没有上榜成绩'
+   if(saved[mode].dirty)rows.append(' 个人成绩待同步')
+   if(page)button(rows,'上一页',()=>open(back,mode,sort,page-1))
+   if(data.more)button(rows,'下一页',()=>open(back,mode,sort,page+1))
+  })().catch(()=>{rows.textContent='暂时无法连接排行榜，已保留本机纪录。';button(rows,'重试',()=>open(back,mode,sort,page))})
+ }
+ window.addEventListener('online',()=>{sync(1);sync(2)})
+ sync(1);sync(2)
+ return {ready:()=>!!saved.name||guest,identify,record,open}
+})()
 </script><script>// 商品按店铺等级加权抽取，每次不重复。
 const stock=[
+ ['🔦','探照灯',1,10,'矿石出现频率 +35%',d=>d.light++],
+ ['♻️','转化器',1,8,'剩余狗狗堡每个多换 3 金币',d=>d.burgerValue+=3],
+ ['📚','成长手册',1,11,'拾取星星经验 +25%',d=>d.expBonus++],
+ ['🌠','许愿星瓶',2,16,'额外掉落一颗星的概率 +25%',d=>d.starBonus++],
+ ['⚽','遥控足球',2,18,'足球自动飞回，沿途再次造成伤害',d=>d.remote=true],
+ ['💥','分裂子弹',2,19,'命中后分成两颗，分裂层数 +1',d=>d.split++],
  ['⛏️','小狗强力镐',1,9,'挖矿速度 +100%',d=>d.dig+=1],
  ['🔎','小狗放大镜',1,8,'每块矿石多得 4 金币',d=>d.yield+=4],
  ['🍔','狗狗堡套餐',1,5,'立即回复 3 点生命',d=>d.hp=Math.min(d.max,d.hp+3)],
@@ -526,8 +649,17 @@ function refreshPrice(d){
 function itemPrice(base,wave){
  return Math.round(base*(1+markupPerWave*(wave-1)/100))
 }
+function eligible(d,item){
+ if(item[2]>d.shop)return false
+ switch(item[1]){
+  case '小狗闪电镐':return !d.instant
+  case '遥控足球':return d.skin===9&&!d.remote
+  case '分裂子弹':return ![5,7,9,10].includes(d.skin)
+  default:return true
+ }
+}
 function roll(d){
- const pool=stock.filter(i=>i[2]<=d.shop&&!(d.instant&&i[1]==='小狗闪电镐'))
+ const pool=stock.filter(i=>eligible(d,i))
  d.items=[]
  while(d.items.length<3){
  const weights=pool.map(i=>[1,.72,.52][d.shop-i[2]])
@@ -541,8 +673,8 @@ function roll(d){
 function transact(d,op){
  const item=d.items[op]
  const price=op==='level'?[0,12,21][d.shop]:op==='refresh'?refreshPrice(d):item?.[3]
- if(!price||d.coins<price)return false
- d.coins-=price
+ if(!price||d.coins<price||item&&!eligible(d,item))return false
+ d.coins-=price;d.spent+=price
  if(item){item[5](d);d.items[op]=null}
  else{
   if(op==='level')d.shop++
@@ -569,7 +701,8 @@ function createLocalBattle(seats,onAttack=()=>{}){
  hp:max,max,level:1,xp:0,need:10,inv:0,rate,damage,speed,reach,range:skin===4?225:150,
  count:[4,8].includes(skin)?2:1,dir:1,lastShot:-5,hurt:-5,aim:1,tilt:0,
  armor:0,extra:0,dig:1,crit:0,pierce:skin===1?2:0,luck:skin===10?.065:.018,splash:false,fire:0,
- shop:1,shopWave:1,refreshes:0,coins:skin===6?-8:0,yield:8,buddy:0,idle:0,bank:0,bag:[]}
+ spent:0,light:0,burgerValue:5,starBonus:0,expBonus:0,remote:false,split:0,converted:0,
+ shop:1,shopWave:1,refreshes:0,coins:skin===6?-20:0,yield:8,buddy:0,idle:0,bank:0,bag:[]}
  })
  // Current actor for the single-actor attack and enemy routines, scoped to this match.
  let p=players[0]
@@ -626,7 +759,7 @@ function nextReward(){
 }
 function awardStars(n){
  for(const d of players){
- d.xp+=n*(d.skin===4?1.25:1)
+ d.xp+=n*(1+(d.skin===4?.25:0)+.25*d.expBonus)
  while(d.xp>=d.need){
  d.xp-=d.need;d.level++;d.bank++;d.need=10+2*(d.level-1)
  }
@@ -634,10 +767,38 @@ function awardStars(n){
 }
 function settle(){
  if(phase!=='fight'||result)return
- shots=[];hostile=[]
- awardStars(loot.filter(o=>!o.heart).length)
- loot=loot.filter(o=>o.heart)
- for(const dog of players){dog.coins+=6;dog.mine=null;dog.walk=false}
+ shots=[];hostile=[];fx=[]
+ const alive=players.filter(d=>d.hp>0)
+ for(const dog of players){
+  dog.converted=0;dog.mine=null;dog.walk=false;dog.ball=null;dog.charge=null;dog.kick=null
+ }
+ if(!loot.length)return completeWave()
+ phase='collect'
+ for(const o of loot){
+  o.to=nearest(alive,o);o.fromX=o.x;o.fromY=o.y;o.start=time
+  o.duration=.4+Math.min(.65,dist(o,o.to)/1800)
+ }
+ announce('正在回收 · 星星和狗狗堡兑换金币',1.2)
+}
+function collect(dt){
+ time+=dt
+ loot=loot.filter(o=>{
+  const t=Math.min(1,(time-o.start)/o.duration),k=t*t
+  o.x=o.fromX+(o.to.x-o.fromX)*k
+  o.y=o.fromY+(o.to.y-o.fromY)*k-45*sin(pi*t)
+  if(t<1)return true
+  for(const dog of players){
+   const value=o.heart?dog.burgerValue:1
+   dog.coins+=value;dog.converted+=value
+   dog.reward={x:dog.x,y:dog.y,amount:dog.converted,until:time+.22}
+  }
+  return false
+ })
+ if(!loot.length)completeWave()
+}
+function completeWave(){
+ noticeUntil=0
+ for(const dog of players)dog.coins+=6
  if(wave===10){phase='cleared';return finish(true)}
  phase='reward'
  nextReward()
@@ -648,6 +809,11 @@ function enterEndless(){
  result=null
  phase='reward'
  nextReward()
+}
+function retire(){
+ if(!endless||result||phase==='collect')return false
+ result='retired';phase='cleared';offers.clear()
+ return true
 }
 function advance(){
  if(phase!=='shop')return
@@ -683,7 +849,7 @@ function newWave(){
 
  function miningUpdate(dt,live){
  if(time>=nextRock){
- nextRock=time+9+random()*5
+ nextRock=time+(9+random()*5)/(1+.35*players.reduce((n,d)=>n+d.light,0))
  if(rocks.length>=4){const stale=rocks.findIndex(o=>!o.progress);if(stale>=0)rocks.splice(stale,1)}
  {
  let a=random()*2*pi,x=clamp(p.x+210*cos(a),85,W-85),y=clamp(p.y+195*sin(a),166,H-80)
@@ -695,7 +861,7 @@ function newWave(){
  for(const rock of rocks){
  const miners=live.filter(d=>!d.mine&&dist(d,rock)<92)
  for(const d of miners)d.mine=rock
- rock.progress=miners.some(d=>d.instant)?1:clamp(rock.progress+dt*(miners.length?miners.reduce((n,d)=>n+d.dig,0)/2.6:-.18),0,1)
+ rock.progress=miners.some(d=>d.instant)?1:clamp(rock.progress+dt*(miners.length?miners.reduce((n,d)=>n+d.dig*(d.skin===6?2:1),0)/2.6:-.18),0,1)
  if(rock.progress>=1){
  rock.done=true;burst(rock,'#ffcd47')
  income++
@@ -764,6 +930,9 @@ function hit(m,damage){
  kills++;burst(m,'#fff9d3')
  const x=clamp(m.x,45,W-45),y=clamp(m.y,110,H-40)
  loot.push({x,y,born:time,heart:false})
+ const bonus=players.reduce((n,d)=>n+d.starBonus,0)/4
+ const extra=Math.floor(bonus)+(bonus%1&&random()<bonus%1?1:0)
+ for(let i=0;i<extra;i++)loot.push({x:clamp(x+24*cos(i*2.4),40,W-40),y:clamp(y+24*sin(i*2.4),110,H-40),born:time,heart:false})
  if(random()<p.luck)loot.push({x:x+16,y,heart:true})
  if(m===boss){
   boss=null
@@ -771,17 +940,40 @@ function hit(m,damage){
   announce(m.title+'已击败！'+(remaining>0?'守到本波结束':'清掉余下的小怪'))
  }
 }
+function splitShot(b,m){
+ if(!b.splits||b.splitDone||shots.length>510)return
+ b.splitDone=true
+ const heading=Math.atan2(b.vy,b.vx),speed=hypot(b.vx,b.vy)
+ const others=mobs.filter(o=>o.hp>0&&o!==m&&!b.hit.includes(o)&&dist(o,b)<p.reach)
+  .sort((a,c)=>dist(a,b)-dist(c,b))
+ for(let i=0;i<2;i++){
+  const target=others[i]
+  const a=target?Math.atan2(target.y-b.y,target.x-b.x):heading+(i?1:-1)*.55
+  shots.push({x:b.x,y:b.y,owner:p.id,skin:b.skin,hit:b.hit.slice(),vx:speed*cos(a),vy:speed*sin(a),
+   delay:-1,life:p.reach/speed,splits:b.splits-1,power:(b.power??1)*.6})
+ }
+}
 function impact(b,m){
  const skin=p.skin
- const damage=p.damage*(1+.06*(wave-1))*(random()<p.crit?2:1)
+ const damage=p.damage*(1+.06*(wave-1))*(random()<p.crit?2:1)*(b.power??1)
  hit(m,damage)
  if(skin===2)m.slow=time+1.8
  if(skin===3||p.splash){
  const radius=skin===3?96:68
- for(let other of mobs)if(other!==m&&dist(other,m)<radius)hit(other,damage*(skin===3?.8:.45))
+ for(let other of mobs)if(other!==m&&dist(other,m)<radius&&
+  (skin!==6||!b.hit.includes(other)&&!b.splashed?.has(other))){
+  if(skin===6)(b.splashed??=new Set()).add(other)
+  hit(other,damage*(skin===3?.8:.45))
+ }
  burst(m,'#efac70')
  }
- b.hit.push(m);b.dead=p.skin!==9&&b.hit.length>p.pierce
+ b.hit.push(m)
+ splitShot(b,m)
+ if(skin===6){
+  const choices=mobs.filter(o=>o.hp>0&&!b.hit.includes(o)&&!b.splashed?.has(o)&&dist(o,b)<=p.reach)
+  if(b.hit.length>=3||!choices.length){b.dead=true;return}
+  b.seek=nearest(choices,b);b.life=p.reach/hypot(b.vx,b.vy)
+ }else b.dead=skin!==9&&(b.power!=null||b.hit.length>p.pierce)
 }
 
  function addGroup(a,r,type,count){
@@ -814,7 +1006,7 @@ function spawnAt(x,y,type){
   // Scale the previous integer HP for this encounter, including the duo bonus.
   hp=Math.round(base*(players.length===2?1.8:1))*wave
  }else{
-  const base=[1,1,2,0,2,2,3,3][type]+.44*t+.112*t*t+2.55*extra+.04*extra*extra
+  const base=[1,1,2,0,2,2,3,3][type]+.44*t+.112*t*t+.015*t**3+6.15*extra+.16*extra*extra
   hp=Math.round(base*(players.length===2?1.14:1))
  }
  const speed=[61,85,55,62,78,95,87,84][type]+3.5*pace+.46*pace*pace
@@ -974,7 +1166,7 @@ const heading=Math.atan2(m.y-y,m.x-x)
  }
  travel=Math.min(travel,end+62)
  }
- shots.push({owner:p.id,skin,x,y,voice:i,hit:[],vx:ux*speed,vy:uy*speed,delay:i*(skin===8?.118:.035),life:travel/speed})
+ shots.push({owner:p.id,skin,x,y,voice:i,hit:[],vx:ux*speed,vy:uy*speed,delay:i*(skin===8?.118:.035),life:travel/speed,splits:p.split})
  }
  }
 
@@ -983,6 +1175,7 @@ const heading=Math.atan2(m.y-y,m.x-x)
  return list.reduce((a,b)=>dist(a,o)<=dist(b,o)?a:b)
  }
  function tick(dt,inputs){
+ if(phase==='collect')return collect(dt)
  if(result||phase!=='fight'||!inputs.size)return
  let live=players.filter(d=>inputs.has(d.id)&&d.hp>0)
  if(!live.length)return finish(false)
@@ -1033,7 +1226,7 @@ const heading=Math.atan2(m.y-y,m.x-x)
  shoot()
  }
  const targets=mobs
-  for(let b of shots){
+  for(let b of shots.slice()){
  p=players.find(d=>d.id===b.owner)
  if((p.mine||p.walk||!p.hp)&&b.delay>0){b.dead=true;continue}
  const pending=b.delay>=0
@@ -1043,14 +1236,27 @@ const heading=Math.atan2(m.y-y,m.x-x)
   if(b.voice===0||b.skin===8||b.skin===4)onAttack(b.skin,b.voice%2===1)
   b.delay=-1
  }
- const step=Math.min(b.life,dt)
- b.x+=b.vx*step;b.y+=b.vy*step;b.life-=step
- let m=targets.find(o=>o.hp>0&&!b.hit.includes(o)&&dist(b,o)<o.r+(b.skin===9?28:11))
- if(!m){b.dead=b.life<=0||offscreen(b);continue}
- impact(b,m)
- if(b.life<=0)b.dead=true
+ const goal=b.returning?p:b.seek
+ if(goal){
+  const speed=b.returning?Math.max(720,p.speed+180):hypot(b.vx,b.vy)
+  const a=Math.atan2(goal.y-b.y,goal.x-b.x)
+  b.vx=speed*cos(a);b.vy=speed*sin(a)
  }
- for(const b of shots)if(b.dead&&b.skin===9){
+ const step=b.returning?Math.min(dt,dist(p,b)/hypot(b.vx,b.vy)):Math.min(b.life,dt)
+ b.x+=b.vx*step;b.y+=b.vy*step;b.life-=step
+ for(const m of targets){
+  if(m.hp<=0||b.hit.includes(m)||b.splashed?.has(m)||dist(b,m)>=m.r+(b.skin===9?28:11))continue
+  impact(b,m)
+  if(b.skin!==9)break
+ }
+ if(b.returning){
+  if(dist(p,b)<=24||!p.hp){p.ball=null;b.dead=true}
+ }else if(b.life<=0||offscreen(b)){
+  if(b.skin===9&&p.remote&&p.hp){b.returning=true;b.hit=[]}
+  else b.dead=true
+ }
+ }
+ for(const b of shots)if(b.dead&&b.skin===9&&!b.returning){
  const owner=players.find(d=>d.id===b.owner)
  owner.ball={x:clamp(b.x,45,W-45),y:clamp(b.y,112,H-45)}
  }
@@ -1089,6 +1295,7 @@ const heading=Math.atan2(m.y-y,m.x-x)
  hostile=hostile.filter(b=>b.life>0&&!offscreen(b))
 
  live=live.filter(d=>d.hp>0);if(!live.length)return finish(false)
+ if(!remaining&&!mobs.length)return
  for(let o of loot){
  p=nearest(live,o)
   let d=dist(o,p)
@@ -1116,7 +1323,7 @@ const heading=Math.atan2(m.y-y,m.x-x)
  fx:points(fx,['life','f'])}
  }
  newWave()
- return {tick,choose,advance,snapshot,enterEndless,cards:id=>offers.get(id)?.map(({name,info})=>({name,info}))}
+ return {tick,choose,advance,snapshot,enterEndless,retire,cards:id=>offers.get(id)?.map(({name,info})=>({name,info}))}
 }
 let two=false,active=0
 const configs=[{id:1,name:'1P',gold:true,skin:0},{id:2,name:'2P',gold:false,skin:4}]
@@ -1134,7 +1341,7 @@ function home(){
  const toggles=(names,current,key)=>names.map((v,i)=>'<button data-'+key+'="'+i+'" class="'+(i===current?'on':'')+'">'+v+'</button>').join('')
  const rows=[['攻击距离',s.reach,[180,245,320,400]],['攻速',1/s.rate,[1,1.35,1.6,2]],['移动速度',s.speed,[160,185,200,220]],['伤害',s.damage,[1.1,1.8,2.7,3.5]],['血量',s.max,[3,4,5,6]]]
  menu.innerHTML='<section class="ward"><h1>小狗<span>大作战</span></h1><div class="tabs">'+toggles(['单人冒险','同机双人'],Number(two),'mode')+
- (window.network?'<button id="lobby">联机大厅</button>':'')+'</div>'+
+ (window.network?'<button id="lobby">联机大厅</button>':'')+'<button id="rank">🏆 排行榜</button></div>'+
  (two?'<div class="team">'+toggles(configs.map(v=>v.name+' · '+styles[v.skin][0]+'小狗'),active,'seat')+'</div>':'')+
  '<div class="setup"><div class="profile"><div>'+toggles(['小鸡毛','小白'],Number(!d.gold),'dog')+'</div><div class="portrait"></div><strong>'+s.name+'小狗</strong>'+
  rows.map(([key,v,r])=>'<div class="rating">'+key+stars(v,r)+'</div>').join('')+'<small>'+s.tip+'</small></div>'+
@@ -1149,6 +1356,7 @@ function home(){
  if(k.dog!=null)d.gold=!+k.dog
  beep();home()
  }
+ $id('rank').onclick=()=>ranking.open(home)
  $id('go').onclick=start
  if($id('lobby'))$id('lobby').onclick=()=>window.network.enter()
  let frame=-1
@@ -1165,6 +1373,7 @@ function home(){
  paintPreview()
 }
 function start(){
+ if(!ranking.ready())return ranking.identify(start,home)
  setState('play');resize()
  duo={battle:createLocalBattle(configs.slice(0,two?2:1),playAttack),income:0,intro:1.45}
  readPair(duo.battle.snapshot())
@@ -1172,6 +1381,7 @@ function start(){
 function readPair(w){
  duo.players=w.players
  duo.endless=w.endless
+ duo.phase=w.phase
  p=w.players[0];gold=p.gold;skin=p.skin;mining=p.mine
  ;({time,wave,remaining,kills,boss,rocks,notice,noticeUntil,mobs,hostile,loot,shots,fx}=w)
  if(w.income>duo.income){duo.income=w.income;beep(1150)}
@@ -1190,7 +1400,9 @@ function updateDuo(dt){
  readPair(w)
  if(w.result==='lost'){duo.failed=clock;duo.intro=0;return}
  if(w.result==='win')return finish(true)
- if(w.phase!=='fight'){setState('up');beep(920);chooseReward()}
+ if(w.phase==='reward'||w.phase==='shop'){
+  ranking.record(w,two);setState('up');beep(920);chooseReward()
+ }
 }
 function chooseReward(){
  const w=duo.battle.snapshot()
@@ -1201,6 +1413,7 @@ function chooseReward(){
  cards.map((card,i)=>[card.name+'<small>'+card.info+'</small>',()=>{
  duo.battle.choose(d.id,i,w.round);chooseReward()
  },'choice']))
+ addRetire()
  return
  }
  shop(0)
@@ -1210,7 +1423,7 @@ function shop(index){
  const next=index+1<duo.players.length
  const currency=amount=>'🪙 '+amount
  menu.innerHTML='<section class="store"><h2>小狗商店　Lv.'+d.shop+'</h2><div class="cash">'+(two?d.name+' · ':'')+styles[d.skin][0]+'小狗　'+currency(d.coins)+'</div>'+
- '<small>第 '+wave+' 波 · 结算 +6 · 每矿 +'+d.yield+' · 商品涨幅 '+((d.shopWave-1)*markupPerWave)+'%</small>'+
+ '<small>第 '+wave+' 波 · 结算 +6 · 回收 +'+d.converted+' · 每矿 +'+d.yield+' · 商品涨幅 '+((d.shopWave-1)*markupPerWave)+'%</small>'+
  '<div class="goods">'+d.items.map((item,i)=>item?'<button class="tier'+item[2]+'" data-buy="'+i+'" '+(item[3]>d.coins?'disabled':'')+'><span>'+item[0]+'</span>'+item[1]+'<small>'+item[4]+'</small><b>'+currency(item[3])+'</b></button>':'<button disabled>已售出</button>').join('')+'</div>'+
  '<button data-buy="refresh" '+(d.coins<refreshPrice(d)?'disabled':'')+'>刷新 · '+refreshPrice(d)+' 金币</button>'+
  (d.shop<3?'<button data-buy="level" '+(d.coins<[0,12,21][d.shop]?'disabled':'')+'>升级商店 · '+[0,12,21][d.shop]+' 金币</button>':'<small>商店已满级</small>')+
@@ -1218,16 +1431,31 @@ function shop(index){
  menu.querySelectorAll('[data-buy]').forEach(btn=>btn.onclick=()=>{
  if(transact(d,btn.dataset.buy)){beep(780);shop(index)}
  })
+ addRetire()
  $id('continue').onclick=()=>{
  if(next)return shop(index+1)
+ ranking.record(duo.battle.snapshot(),two)
  duo.battle.advance();readPair(duo.battle.snapshot())
  setState('play')
  }
 }
-function finish(win){
- setState('end');beep(win?950:160)
- const summary='第 '+wave+' 波 · 击败 '+kills+' 只 · 挖矿 '+duo.income+' 次'
+function addRetire(){
+ if(!duo.endless||duo.phase==='collect')return
+ const b=document.createElement('button')
+ b.textContent='结束无尽并结算'
+ b.onclick=()=>{
+  if(window.confirm('结束本局无尽挑战并记录当前成绩？')&&duo.battle.retire())finish(false)
+ }
+ menu.firstChild.append(b)
+}
+function finish(win,silent=false){
+ setState('end')
+ if(!silent)beep(win?950:160)
+ const w=duo.battle.snapshot(),spent=w.players.reduce((n,d)=>n+d.spent,0)
+ if(!silent)ranking.record(w,two)
+ const summary='第 '+wave+' 波 · 击败 '+kills+' 只 · 挖矿 '+duo.income+' 次<br>消费 '+spent+' 金币 · 得分 '+(kills+spent)
  const buttons=[['再来一局',start,win?'':'pink'],['重新选角',home]]
+ buttons.push(['🏆 排行榜',()=>ranking.open(()=>finish(win,true))])
  if(win)buttons.unshift(['无尽模式',()=>{
   duo.battle.enterEndless()
   readPair(duo.battle.snapshot())
@@ -1242,6 +1470,7 @@ function toggle(){
  if(state!=='play'||duo.failed)return
  setState('pause')
  panel('休息一下',duo.players.map(d=>d.name+' · '+styles[d.skin][0]+' · 射程 '+d.reach+' · '+d.coins+' 金币').join('<br>'),[['继续冒险',toggle,'pink'],['重新选角',home]])
+ addRetire()
 }
 
 function drawPair(team){
@@ -1385,7 +1614,7 @@ function drawHud(team){
  at(W*.51,48,compact?.8:1,()=>{
  box(-97,-30,194,68,24,white)
  label(duo?.endless?'无尽 · 第 '+wave+' 波':'第 '+wave+' / 10 波',0,-12,18)
- label(t?'00:'+String(t).padStart(2,'0'): mobs.length?'清场 · 剩 '+mobs.length:'清场完成',0,16,24)
+ label(duo?.phase==='collect'?'回收中…':t?'00:'+String(t).padStart(2,'0'): mobs.length?'清场 · 剩 '+mobs.length:'清场完成',0,16,24)
  if(boss){
   const ratio=clamp(boss.hp/boss.max,0,1)
   const angry=boss.enraged
@@ -1420,6 +1649,7 @@ function frame(now){
  requestAnimationFrame(frame)
 }
 window.onkeydown=e=>{
+ if(menu.querySelector('.ranking'))return
  let k=e.key.toLowerCase()
  if(state==='online')return window.network.key(k,e)
  if(state==='home'){
