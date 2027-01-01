@@ -522,7 +522,7 @@ function mineHud(){
  const online=location.origin==='https://leeeki233.github.io'
  const key='puppy-battle:profile:v1'
  const fresh=()=>({token:crypto.randomUUID(),name:'',1:{wave:0,score:0},2:{wave:0,score:0}})
- let saved,persistent=true,guest=false
+ let saved,persistent=true
  try{saved=JSON.parse(localStorage.getItem(key))}catch{persistent=false}
  saved??=fresh()
  function save(){
@@ -535,21 +535,19 @@ function mineHud(){
   }catch{persistent=false}
  }
  function identify(done,cancel){
-  menu.innerHTML='<section class="ranking"><h2>给小狗起个名字</h2><form><input aria-label="昵称" placeholder="小狗昵称" maxlength="12" autocomplete="off" required><small>用汉字或字母开头，可加数字、_ 和 -，最多 12 字</small><small></small><button class="pink">保存昵称</button></form><button id="skip"></button></section>'
+  menu.innerHTML='<section class="ranking"><h2>'+(cancel?'修改昵称':'给小狗起个名字')+'</h2><form><input aria-label="昵称" placeholder="小狗昵称" maxlength="12" autocomplete="off" required><small>用汉字或字母开头，可加数字、_ 和 -，最多 12 字</small><small></small><small role="alert"></small><button class="pink">'+(cancel?'保存昵称':'保存并进入选角')+'</button></form>'+(cancel?'<button id="cancelName">取消</button>':'')+'</section>'
   const form=menu.querySelector('form'),input=form.querySelector('input')
-  form.lastElementChild.before(document.createElement('small'))
   form.querySelectorAll('small')[1].textContent=(online?'昵称、最高波次和最高分会在排行榜公开。':'离线成绩只保存在本机。')+(persistent?'同一浏览器自动记住昵称。':'浏览器存储不可用，仅本次有效。')
   input.value=saved.name;input.focus()
   form.onsubmit=e=>{
    e.preventDefault()
    const name=input.value.trim()
    if(!/^\p{L}[\p{L}\p{N}_-]{0,11}$/u.test(name)){form.querySelectorAll('small')[2].textContent='请检查昵称格式';return}
-   saved.name=name;guest=false
+   saved.name=name
    for(const m of [1,2])if(saved[m].wave)saved[m].dirty=true
    save();sync(1);sync(2);done()
   }
-  $id('skip').textContent=saved.name?'取消':'先当游客'
-  $id('skip').onclick=()=>{if(saved.name)return cancel();guest=true;done()}
+  if(cancel)$id('cancelName').onclick=cancel
  }
  const pending={}
  async function sync(mode){
@@ -582,7 +580,7 @@ function mineHud(){
  function open(back,mode=two?2:1,sort='score',page=0){
   menu.innerHTML='<section class="ranking"><h2>🏆 小狗排行榜</h2><div id="modes"></div><div class="best"></div><div id="order"></div><small>得分 = 击杀数 + 消费金币 · 两项纪录分别保留</small><div id="rows"></div><button id="rename"></button><button id="back">返回</button></section>'
   const rows=$id('rows'),personal=menu.querySelector('.best')
-  const label=()=>personal.textContent=(saved.name||'游客')+' · 最高第 '+saved[mode].wave+' 波 · '+saved[mode].score+' 分'
+  const label=()=>personal.textContent=saved.name+' · 最高第 '+saved[mode].wave+' 波 · '+saved[mode].score+' 分'
   label()
   function button(parent,title,action,on=false){
    const b=document.createElement('button')
@@ -591,7 +589,7 @@ function mineHud(){
   for(const m of [1,2])button($id('modes'),m===1?'单人':'同机双人',()=>open(back,m,sort),mode===m)
   for(const s of ['score','wave'])button($id('order'),s==='score'?'按得分':'按波次',()=>open(back,mode,s),s===sort)
   $id('back').onclick=back
-  $id('rename').textContent=saved.name?'修改昵称':'设置昵称'
+  $id('rename').textContent='修改昵称'
   $id('rename').onclick=()=>identify(()=>open(back,mode,sort),()=>open(back,mode,sort))
   if(!online){rows.textContent='离线版仅显示本机纪录';return}
   rows.textContent='正在读取排行榜…'
@@ -616,7 +614,7 @@ function mineHud(){
  }
  window.addEventListener('online',()=>{sync(1);sync(2)})
  sync(1);sync(2)
- return {ready:()=>!!saved.name||guest,identify,record,open}
+ return {ready:()=>!!saved.name?.trim(),identify,record,open}
 })()
 </script><script>// 商品按店铺等级加权抽取，每次不重复。
 const stock=[
@@ -1337,6 +1335,7 @@ function thumb(id,g){
 }
 function home(){
  duo=null;p=null;setState('home');resize()
+ if(!ranking.ready())return ranking.identify(home)
  const d=configs[active],s=stats(d.skin,d.gold)
  const toggles=(names,current,key)=>names.map((v,i)=>'<button data-'+key+'="'+i+'" class="'+(i===current?'on':'')+'">'+v+'</button>').join('')
  const rows=[['攻击距离',s.reach,[180,245,320,400]],['攻速',1/s.rate,[1,1.35,1.6,2]],['移动速度',s.speed,[160,185,200,220]],['伤害',s.damage,[1.1,1.8,2.7,3.5]],['血量',s.max,[3,4,5,6]]]
@@ -1373,7 +1372,7 @@ function home(){
  paintPreview()
 }
 function start(){
- if(!ranking.ready())return ranking.identify(start,home)
+ if(!ranking.ready())return home()
  setState('play');resize()
  duo={battle:createLocalBattle(configs.slice(0,two?2:1),playAttack),income:0,intro:1.45}
  readPair(duo.battle.snapshot())
