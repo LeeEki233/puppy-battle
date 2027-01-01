@@ -616,7 +616,14 @@ function mineHud(){
  sync(1);sync(2)
  return {ready:()=>!!saved.name?.trim(),identify,record,open}
 })()
-</script><script>// 商品按店铺等级加权抽取，每次不重复。
+</script><script>const maxOreValue=150
+function increaseOre(d,bonus){
+ d.yield=Math.min(maxOreValue,d.yield+bonus)
+}
+function oreHint(d,bonus){
+ return '每矿 '+d.yield+' → '+Math.min(maxOreValue,d.yield+bonus)+' 金币'
+}
+// 商品按店铺等级加权抽取，每次不重复。
 const stock=[
  ['🔦','探照灯',1,10,'矿石出现频率 +35%',d=>d.light++],
  ['♻️','转化器',1,8,'剩余狗狗堡每个多换 3 金币',d=>d.burgerValue+=3],
@@ -625,7 +632,7 @@ const stock=[
  ['⚽','遥控足球',2,18,'足球自动飞回，沿途再次造成伤害',d=>d.remote=true],
  ['💥','分裂子弹',2,19,'命中后分成两颗，分裂层数 +1',d=>d.split++],
  ['⛏️','小狗强力镐',1,9,'挖矿速度 +100%',d=>d.dig+=1],
- ['🔎','小狗放大镜',1,8,'每块矿石多得 4 金币',d=>d.yield+=4],
+ ['🔎','小狗放大镜',1,8,d=>oreHint(d,4),d=>increaseOre(d,4)],
  ['🍔','狗狗堡套餐',1,5,'立即回复 3 点生命',d=>d.hp=Math.min(d.max,d.hp+3)],
  ['🧤','肉垫手套',1,8,'伤害 +0.55',d=>d.damage+=.55],
  ['🧦','小狗飞毛袜',1,7,'移动速度 +24',d=>d.speed+=24],
@@ -635,7 +642,7 @@ const stock=[
  ['🛡️','软糖小盾牌',2,12,'每波额外抵挡一次伤害',d=>d.armor++],
  ['🔭','星星望远镜',2,11,'攻击距离 +55',d=>d.reach+=55],
  ['🍀','幸运小铃铛',2,14,'暴击概率 +16%',d=>d.crit=Math.min(.95,d.crit+.16)],
- ['🎒','金灿灿背包',3,18,'每块矿石多得 9 金币',d=>d.yield+=9],
+ ['🎒','金灿灿背包',3,18,d=>oreHint(d,9),d=>increaseOre(d,9)],
  ['💎','小狗闪电镐',3,24,'靠近矿石立即挖完',d=>d.instant=true],
  ['👑','奥咕小队长',3,25,'召唤或强化奥咕，帮手等级 +3',d=>d.buddy+=3],
  ['🌟','流星小斗篷',3,21,'伤害 +1.4，移速 +20',d=>{d.damage+=1.4;d.speed+=20}]
@@ -645,11 +652,14 @@ function refreshPrice(d){
  return 6+2*d.refreshes
 }
 function itemPrice(base,wave){
- return Math.round(base*(1+markupPerWave*(wave-1)/100))
+ const steps=wave-1
+ return base+steps+Math.round(base*markupPerWave*steps/100)
 }
 function eligible(d,item){
  if(item[2]>d.shop)return false
  switch(item[1]){
+  case '小狗放大镜':
+  case '金灿灿背包':return d.yield<maxOreValue
   case '小狗闪电镐':return !d.instant
   case '遥控足球':return d.skin===9&&!d.remote
   case '分裂子弹':return ![5,7,9,10].includes(d.skin)
@@ -673,7 +683,11 @@ function transact(d,op){
  const price=op==='level'?[0,12,21][d.shop]:op==='refresh'?refreshPrice(d):item?.[3]
  if(!price||d.coins<price||item&&!eligible(d,item))return false
  d.coins-=price
- if(item){item[5](d);d.items[op]=null}
+ if(item){
+  item[5](d)
+  d.items[op]=null
+  d.items=d.items.map(other=>other&&eligible(d,other)?other:null)
+ }
  else{
   if(op==='level')d.shop++
   if(op==='refresh')d.refreshes++
@@ -685,6 +699,7 @@ function kickFrameTime(d){return .05*Math.min(1,d.rate/styles[9][3])}
 function outOfBalls(d){return d.skin===9&&d.balls.length>=d.count}
 function moveSpeed(d){return d.speed*(outOfBalls(d)?1.35:1)}
 const turtleCharge = 0.30
+const eliteStats={hp:4.2,speed:1.25,cooldown:.60,projectile:1.12}
 
 function createLocalBattle(seats,onAttack=()=>{}){
  let phase="fight",wave=0,remaining,nextRock=3,rocks=[],notice='',noticeUntil=0,income=0
@@ -716,7 +731,7 @@ function createLocalBattle(seats,onAttack=()=>{}){
  ['🍬 糖果加速','攻击间隔缩短 18%',()=>p.rate*=.82],
  ['💗 甜心加倍','每发伤害 +0.65',()=>p.damage+=.65],
  ['🧲 星星磁铁','拾取范围 +70',()=>p.range+=70],
- ['🍓 草莓牛奶','生命上限 +1，回满血',()=>p.hp=++p.max],
+ ['🍓 草莓牛奶','生命上限 +1，当前生命不变',()=>p.max++],
  ['🐾 轻快脚步','跑速提升 15%',()=>p.speed*=1.15]]
  choices.push(
  ['🎯 幸运饼干','双倍暴击几率 +12%',()=>p.crit+=.12],
@@ -724,13 +739,14 @@ function createLocalBattle(seats,onAttack=()=>{}){
  ['🌈 彩虹护盾','立刻及每波多一层护盾',()=>{p.armor++;p.shield++}],
  ['🪶 羽毛披风','碰撞保护时间 +0.4 秒',()=>p.extra+=.4],
  ['🏹 流星箭','子弹多穿透一个敌人',()=>p.pierce++],
- ['🍔 狗狗堡食谱','狗狗堡掉率 +1.5%',()=>p.luck+=.015],
- ['🪙 淘金小爪','每块矿石多得 4 金币',()=>p.yield+=4])
+ ['🍔 狗狗堡食谱','狗狗堡掉率 +1.5%',()=>p.luck+=.015])
+ if(p.yield<maxOreValue)choices.push(['🪙 淘金小爪',oreHint(p,4),()=>increaseOre(p,4)])
  if(p.reach<600)choices.push(['🔭 远望镜','射程 '+p.reach+' → '+(p.reach+50),()=>p.reach+=50])
  if(!p.splash&&![3,5,7,10].includes(skin))choices.push(['🎇 星光烟花','命中时溅射周围敌人',()=>p.splash=true])
  if(p.count<5&&![5,7,10].includes(skin))choices.push(['💕 多重发射',skin===9?'增加一颗足球，可同时踢出':'每次多发一颗子弹',()=>p.count++])
  const available=choices.filter((_,i)=>[p.rate>.16,true,p.range<440,p.max<12,p.speed<385,p.crit<.84,p.dig<3,p.armor<3,p.extra<2,p.pierce<5&&![5,7,9,10].includes(skin),p.luck<.12][i]!==false)
  if(available.length<3)available.push(['🪙 零花钱','立即获得 8 金币',()=>gainCoins(p,8)])
+ if(available.length<3)available.push(['🦴 夹心骨头','伤害 +0.3，获得 4 金币',()=>{p.damage+=.3;gainCoins(p,4)}])
  let cards=[]
  while(cards.length<3){
  let [name,info,fn]=available.splice(Math.floor(random()*(cards.length?available.length:Math.min(2,available.length))),1)[0]
@@ -770,8 +786,8 @@ function awardStars(n){
 }
 // Group nearby stars across cell boundaries. One pass per tier allows a chain merge.
 function mergeStars(){
- const radius=96
- for(const value of [1,4]){
+ const radius=150
+ for(const [value,required] of [[1,4],[4,4],[16,2]]){
   const grid=new Map()
   for(const o of loot){
    if(o.heart||o.moving||(o.value||1)!==value)continue
@@ -788,13 +804,13 @@ function mergeStars(){
     for(const o of nearby){
      if(o.dead||o===center||(o.x-center.x)**2+(o.y-center.y)**2>radius*radius)continue
      group.push(o)
-     if(group.length===4)break search
+     if(group.length===required)break search
     }
    }
-   if(group.length<4)continue
+   if(group.length<required)continue
    let x=0,y=0
    for(const o of group){o.dead=true;x+=o.x;y+=o.y}
-   loot.push({x:x/4,y:y/4,value:value*4,heart:false})
+   loot.push({x:x/required,y:y/required,value:value*required,heart:false})
   }
   loot=loot.filter(o=>!o.dead)
  }
@@ -931,20 +947,20 @@ function charge(m,d,dt){
  m.wind-=dt
  if(m.wind<=0){
  m.dash=m.dashLength/m.dashSpeed
- m.cool=m===boss?.85:cooldown(3.4)*(m.elite?.72:1)
+ m.cool=m===boss?.85:cooldown(3.4)*(m.elite?eliteStats.cooldown:1)
  }
  return 0
  }
  if(d>365||m.x<15||m.y<85||m.x>W-15||m.y>H-15)return 1
  if((m.cool-=dt)<=0){
   m.wind=.85;m.angle=Math.atan2(p.y-m.y,p.x-m.x)
-  m.dashLength=310;m.dashSpeed=(520+11*pace)*(m.elite?1.15:1)
+  m.dashLength=310;m.dashSpeed=(520+11*pace)*(m.elite?eliteStats.speed:1)
   return 0
  }
  return 1
 }
 function jellyBurst(m){
- const speed=enemySpeed(135),offset=random()*pi/4
+ const speed=enemySpeed(135)*(m.elite?eliteStats.projectile:1),offset=random()*pi/4
  for(let i=0;i<8;i++){
   const a=offset+i*pi/4
   hostile.push({x:m.x,y:m.y,vx:cos(a)*speed,vy:sin(a)*speed,turn:1.12,life:3.5,delay:.4,damage:m.elite?2:1})
@@ -1035,9 +1051,9 @@ function eliteReinforcement(){
  if(!m)return
  m.elite=true
  m.r=29
- m.hp=m.max=Math.ceil(m.hp*3.2)
- m.speed*=1.15
- m.cool*=.72
+ m.hp=m.max=Math.ceil(m.hp*eliteStats.hp)
+ m.speed*=eliteStats.speed
+ m.cool*=eliteStats.cooldown
 }
 function spawnAt(x,y,type){
  const pool=[0,0,0,1,1,2,...(wave>=2?[6]:[]),...(wave>=3?[4]:[]),...(wave>=4?[5]:[]),...(wave>=5?[7]:[])]
@@ -1119,14 +1135,14 @@ function enemyFire(m,d,dt){
  if(m.aims){
   m.cool-=dt
   if(m.cool<=0){
-   const speed=enemySpeed(big?(furious?228:185):bee?158:190)
+   const speed=enemySpeed(big?(furious?228:185):bee?158:190)*(m.elite?eliteStats.projectile:1)
    const muzzle=big?m.r:0
    for(const a of m.aims){
     const x=m.x+cos(a)*muzzle, y=m.y+sin(a)*muzzle
     hostile.push({x,y,vx:cos(a)*speed,vy:sin(a)*speed,life:(reach+140)/speed,damage:m.elite?2:1})
    }
    if(big)m.volley++
-   m.cool=cooldown(big?(m.queen?1.98:furious?.93:1.55):3.65)*(m.elite?.72:1)
+   m.cool=cooldown(big?(m.queen?1.98:furious?.93:1.55):3.65)*(m.elite?eliteStats.cooldown:1)
    m.aims=null
   }
   return 0
@@ -1394,7 +1410,7 @@ const heading=Math.atan2(m.y-y,m.x-x)+spread
   }
  }
  loot=loot.filter(o=>!o.dead)
- if(lootChanged&&time>=mergeAt&&loot.length>=4){
+ if(lootChanged&&time>=mergeAt&&loot.length>=2){
   mergeStars()
   lootChanged=false;mergeAt=time+.2
  }
@@ -1510,8 +1526,8 @@ function shop(index){
  const next=index+1<duo.players.length
  const currency=amount=>'🪙 '+amount
  menu.innerHTML='<section class="store"><h2>小狗商店　Lv.'+d.shop+'</h2><div class="cash">'+(two?d.name+' · ':'')+styles[d.skin][0]+'小狗　'+currency(d.coins)+'</div>'+
- '<small>第 '+wave+' 波 · 结算 +6 · 回收 +'+d.converted+' · 每矿 +'+d.yield+' · 商品涨幅 '+((d.shopWave-1)*markupPerWave)+'%</small>'+
- '<div class="goods">'+d.items.map((item,i)=>item?'<button class="tier'+item[2]+'" data-buy="'+i+'" '+(item[3]>d.coins?'disabled':'')+'><span>'+item[0]+'</span>'+item[1]+'<small>'+item[4]+'</small><b>'+currency(item[3])+'</b></button>':'<button disabled>已售出</button>').join('')+'</div>'+
+ '<small>第 '+wave+' 波 · 结算 +6 · 回收 +'+d.converted+' · 每矿 '+d.yield+(d.yield===maxOreValue?'（已满）':'')+' · 商品每波 +1 金币及基础价的 '+markupPerWave+'%</small>'+
+ '<div class="goods">'+d.items.map((item,i)=>item?'<button class="tier'+item[2]+'" data-buy="'+i+'" '+(item[3]>d.coins?'disabled':'')+'><span>'+item[0]+'</span>'+item[1]+'<small>'+(typeof item[4]==='function'?item[4](d):item[4])+'</small><b>'+currency(item[3])+'</b></button>':'<button disabled>已售罄</button>').join('')+'</div>'+
  '<button data-buy="refresh" '+(d.coins<refreshPrice(d)?'disabled':'')+'>刷新 · '+refreshPrice(d)+' 金币</button>'+
  (d.shop<3?'<button data-buy="level" '+(d.coins<[0,12,21][d.shop]?'disabled':'')+'>升级商店 · '+[0,12,21][d.shop]+' 金币</button>':'<small>商店已满级</small>')+
  '<div><button class="pink" id="continue">'+(next?'换 2P 购物':'进入第 '+(wave+1)+' 波')+'</button></div></section>'
@@ -1640,13 +1656,14 @@ function dropSprite(value){
    shadow(0,16,.55);oval(0,0,20,20,'#fff8aab0')
    burger(0,0);shine(17,-12,.7)
   }else{
-   const [size,fill,line,glow]=value===16?[1.48,'#e399ff','#873fa7','#f6ceffad']:
+   const [size,fill,line,glow]=value===32?[1.7,'#ff9355','#983411','#ffd6a4c9']:
+    value===16?[1.48,'#e399ff','#873fa7','#f6ceffad']:
     value===4?[1.24,'#5ef1f5','#197e9a','#bcffffaa']:[1.03,'#ffdb5a','#a37136','#fff8bd99']
    oval(0,0,19*size,19*size,glow)
    c.shadowColor=fill;c.shadowBlur=12
    star(0,0,size,fill,line)
    c.shadowBlur=0
-   if(value>1)label(String(value),0,2,value===16?13:12,line,2)
+   if(value>1)label(String(value),0,2,value===32?15:value===16?13:12,line,2)
   }
   shine(-14,-13,.72)
  }finally{c=previous}
